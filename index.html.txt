@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Eplus</title>
+
+<!-- Google OAuth -->
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+body{
+  height:100vh;
+  background:linear-gradient(135deg,#6a11cb,#2575fc);
+  color:#fff;
+  overflow:hidden;
+}
+.hidden{display:none}
+.page{height:100vh;width:100vw;overflow-y:auto;padding-bottom:80px}
+.glass{
+  background:rgba(255,255,255,.14);
+  backdrop-filter:blur(18px);
+  border-radius:22px;
+  box-shadow:0 10px 30px rgba(0,0,0,.2);
+}
+button{
+  border:none;border-radius:14px;
+  padding:10px 16px;
+  font-weight:600;
+  cursor:pointer;
+}
+input,textarea{
+  width:100%;padding:12px;
+  border-radius:14px;border:none;
+  margin:6px 0;
+}
+
+/* FEED */
+.feed{scroll-snap-type:y mandatory}
+.video{
+  height:100vh;
+  scroll-snap-align:start;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  padding:12px;
+}
+iframe{
+  width:100%;
+  height:75vh;
+  border:none;
+  border-radius:18px;
+}
+
+/* NAV */
+nav{
+  position:fixed;
+  bottom:0;left:0;right:0;
+  display:flex;
+  justify-content:space-around;
+  padding:12px;
+  background:rgba(0,0,0,.28);
+  backdrop-filter:blur(14px);
+}
+nav button{background:none;color:#fff;font-size:22px}
+
+/* FRIENDS */
+.friend{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:12px;
+  margin:8px 0;
+}
+</style>
+</head>
+<body>
+
+<!-- SPLASH -->
+<div id="splash" class="page glass" style="display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px">
+  <h1>Eplus</h1>
+  <div id="g_id_onload"
+    data-client_id=""
+    data-callback="onGoogle">
+  </div>
+  <div class="g_id_signin"></div>
+  <button onclick="skipLogin()">Skip login</button>
+</div>
+
+<!-- USERNAME -->
+<div id="usernamePage" class="page glass hidden" style="padding:20px">
+  <h2>Create username</h2>
+  <input id="usernameInput" placeholder="username">
+  <button onclick="saveUsername(true)">Save</button>
+  <button onclick="saveUsername(false)">Skip</button>
+</div>
+
+<!-- FEED -->
+<div id="feedPage" class="page feed hidden"></div>
+
+<!-- FRIENDS -->
+<div id="friendsPage" class="page glass hidden" style="padding:16px">
+  <h2>Send to friends</h2>
+  <div class="friend glass"><span>John Doe</span><input type="checkbox"></div>
+  <div class="friend glass"><span>Sarah Kim</span><input type="checkbox"></div>
+  <button onclick="sendShare()">Send</button>
+</div>
+
+<!-- BUILD -->
+<div id="buildPage" class="page glass hidden" style="padding:16px">
+  <h2>AI App Builder</h2>
+  <input id="appName" placeholder="App name">
+  <textarea id="appDesc" placeholder="Describe your app"></textarea>
+  <button onclick="generateApp()">Generate</button>
+  <textarea id="appCode" readonly></textarea>
+  <button onclick="downloadApp()">Download</button>
+</div>
+
+<!-- PROFILE -->
+<div id="profilePage" class="page glass hidden" style="padding:16px">
+  <h2>Profile</h2>
+  <p id="profileName"></p>
+  <button onclick="logout()">Logout</button>
+</div>
+
+<!-- NAV -->
+<nav>
+  <button onclick="show('feedPage')">🏠</button>
+  <button onclick="show('friendsPage')">👥</button>
+  <button onclick="show('buildPage')">⚙️</button>
+  <button onclick="show('profilePage')">👤</button>
+</nav>
+
+<script>
+/* ===== ENV VAR PLACEHOLDERS ===== */
+const SUPABASE_URL = "";
+const SUPABASE_KEY = "";
+const GOOGLE_CLIENT_ID = "";
+const YOUTUBE_API_KEY = "";
+const ONESIGNAL_APP_ID = "";
+const GROQ_API_KEY = "";
+/* =============================== */
+
+let user = localStorage.getItem("username");
+let lastShared = null;
+
+/* NAV */
+function show(id){
+  ["splash","usernamePage","feedPage","friendsPage","buildPage","profilePage"]
+    .forEach(p=>document.getElementById(p).classList.add("hidden"));
+  document.getElementById(id).classList.remove("hidden");
+}
+
+/* LOGIN */
+function onGoogle(){start()}
+function skipLogin(){start()}
+function start(){
+  if(!user) show("usernamePage");
+  else init();
+}
+function saveUsername(save){
+  const u=usernameInput.value.trim()||"Guest";
+  if(save) localStorage.setItem("username",u);
+  user=u; init();
+}
+function logout(){localStorage.clear();location.reload()}
+
+/* INIT */
+function init(){
+  profileName.innerText=user;
+  loadFeed();
+  show("feedPage");
+}
+
+/* FEED (REAL YOUTUBE EMBEDS) */
+function loadFeed(){
+  feedPage.innerHTML="";
+  const ids=[
+    "dQw4w9WgXcQ",   // Rick Roll
+    "9bZkp7q19f0",   // Gangnam Style
+    "M7FIvfx5J10"    // banger
+  ];
+  ids.forEach(id=>{
+    const v=document.createElement("div");
+    v.className="video";
+    v.innerHTML=`
+      <iframe
+        src="https://www.youtube.com/embed/${id}?playsinline=1&mute=1&controls=1&enablejsapi=1">
+      </iframe>
+      <button onclick="share('${id}')">Share</button>
+    `;
+    feedPage.appendChild(v);
+  });
+  observeVideos();
+}
+
+/* AUTOPLAY */
+function observeVideos(){
+  const io=new IntersectionObserver(entries=>{
+    entries.forEach(e=>{
+      const f=e.target.querySelector("iframe");
+      if(!f) return;
+      f.contentWindow.postMessage(JSON.stringify({
+        event:"command",
+        func:e.isIntersecting?"playVideo":"pauseVideo"
+      }),"*");
+    });
+  },{threshold:.65});
+  document.querySelectorAll(".video").forEach(v=>io.observe(v));
+}
+
+/* SHARE */
+function share(id){lastShared=id;show("friendsPage")}
+function sendShare(){alert("Sent!");show("feedPage")}
+
+/* BUILD */
+function generateApp(){
+  appCode.value=`<!DOCTYPE html>
+<html><body><h1>${appName.value}</h1><p>${appDesc.value}</p></body></html>`;
+}
+function downloadApp(){
+  if(!appCode.value) return alert("Generate first");
+  const b=new Blob([appCode.value],{type:"text/html"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(b);
+  a.download="app.html";
+  a.click();
+}
+
+/* AUTO */
+if(user) init();
+</script>
+</body>
+</html>
